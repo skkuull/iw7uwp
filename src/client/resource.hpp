@@ -5,11 +5,5 @@
 
 #define IMAGE_LOGO            301
 
-//#define DW_MANIFEST           302
-//#define DW_PACKPATCHBIN       303
-//#define DW_PLAYLIST           304
-//#define DW_PLAYLISTS_INFO     305
-
-#define DVAR_LIST             306
-
-#define IMAGE_TERRORIST       307
+#define DW_MOTD               302
+#define DW_PLAYLISTS          303
