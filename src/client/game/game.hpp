@@ -31,6 +31,19 @@ namespace game
 	private:
 		T* address_;
 	};
+
+	namespace shared
+	{
+		void client_println(int client_num, const std::string& text);
+		bool cheats_ok(int client_num = 0, bool print = false);
+		void menu_error(const std::string& error);
+	}
+
+	int Cmd_Argc();
+	const char* Cmd_Argv(int index);
+
+	int SV_Cmd_Argc();
+	const char* SV_Cmd_Argv(int index);
 }
 
 #include "symbols.hpp"
