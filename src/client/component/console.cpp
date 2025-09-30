@@ -60,7 +60,7 @@ namespace console
 			{
 				std::string cmd_input;
 
-				printf("IW7s: %s > ", VERSION);
+				printf("IW7uwp: %s > ", VERSION);
 				std::getline(std::cin, cmd_input);
 				printf("\n");
 			

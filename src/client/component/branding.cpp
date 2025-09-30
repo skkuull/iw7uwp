@@ -1,5 +1,6 @@
 #include <std_include.hpp>
 
+#include "localized_strings.hpp"
 #include "scheduler.hpp"
 
 #include "game/game.hpp"
@@ -55,6 +56,12 @@ namespace branding
 	public:
 		void post_unpack() override
 		{
+			localized_strings::override("LUA_MENU_LEGAL_COPYRIGHT", "IW7UWP by skkuull");
+
+			localized_strings::override("MENU_SP_CAMPAIGN", "IW7UWP: CAMPAIGN");
+			localized_strings::override("LUA_MENU_MULTIPLAYER_CAPS", "IW7UWP: MULTIPLAYER");
+			localized_strings::override("LUA_MENU_ALIENS_CAPS", "IW7UWP: ZOMBIES");
+
 			sprintf_s(version_buffer, sizeof(version_buffer), "%s %s built by skkuull on %s at %s %s", BUILD_NAME, VERSION, __DATE__, __TIME__, TARGET_ARCHITECTURE);
 			scheduler::loop(draw_branding, scheduler::renderer);
 			scheduler::loop(draw_dev_branding, scheduler::renderer);

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <utils/string.hpp>
-#include <utils/hook.hpp>
 
 namespace console
 {
