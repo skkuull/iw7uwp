@@ -51,6 +51,6 @@ namespace console
 	template <typename... Args>
 	void branding(const char* fmt, Args&&... args)
 	{
-		invoke_printf(con_type_debug, utils::string::va("%s", fmt), std::forward<Args>(args)...);
+		print(con_type_debug, fmt, std::forward<Args>(args)...);
 	}
 }

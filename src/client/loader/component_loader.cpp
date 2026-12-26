@@ -14,6 +14,8 @@ bool component_loader::post_start()
 	if (handled) return true;
 	handled = true;
 
+	sort();
+
 	try
 	{
 		for (const auto& component_ : get_components())

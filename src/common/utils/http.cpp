@@ -2,15 +2,17 @@
 #include "nt.hpp"
 #include <wininet.h>
 #include <atlcomcli.h>
+#include <iostream>
 
 namespace utils::http
 {
 	std::optional<std::string> get_data(const std::string& url)
 	{
 		CComPtr<IStream> stream;
-
-		if (FAILED(URLOpenBlockingStreamA(nullptr, url.data(), &stream, 0, nullptr)))
+		HRESULT hr = URLOpenBlockingStreamA(nullptr, url.data(), &stream, 0, nullptr);
+		if (FAILED(hr))
 		{
+			std::cerr << "[HTTP] Failed to open URL: " << url << " HRESULT=" << std::hex << hr << "\n";
 			return {};
 		}
 
@@ -33,6 +35,7 @@ namespace utils::http
 
 		if (FAILED(status))
 		{
+			std::cerr << "[HTTP] Failed to get status: " << url << " HRESULT=" << std::hex << status << "\n";
 			return {};
 		}
 

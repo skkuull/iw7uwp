@@ -1,19 +1,18 @@
 #include <std_include.hpp>
-#include "loader/component_loader.hpp"
-#include "command.hpp"
 
 #include "game/game.hpp"
 #include "game/game_dvars.hpp"
+#include "loader/component_loader.hpp"
 
-#include "console.hpp"
-//#include "game_console.hpp"
-#include "scheduler.hpp"
 #include "dvars.hpp"
+#include "command.hpp"
+#include "console.hpp"
+#include "scheduler.hpp"
 
+#include <utils/io.hpp>
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 #include <utils/memory.hpp>
-#include <utils/io.hpp>
 
 namespace command
 {
@@ -25,6 +24,7 @@ namespace command
 
 		std::unordered_map<std::string, std::function<void(params&)>> handlers;
 		std::unordered_map<std::string, std::function<void(int, params_sv&)>> handlers_sv;
+		std::unordered_map<std::string, std::string> descriptions;
 
 		void main_handler()
 		{
@@ -55,7 +55,7 @@ namespace command
 			game::SV_Cmd_TokenizeString(s);
 			params_sv params = {};
 
-			const auto command = utils::string::to_lower(s);
+			const auto command = utils::string::to_lower(params[0]);
 			if (handlers_sv.find(command) != handlers_sv.end())
 			{
 				handlers_sv[command](client_num, params);
@@ -65,8 +65,6 @@ namespace command
 			client_command_sp_hook.invoke<void>(client_num, s);
 		}
 
-		// Shamelessly stolen from Quake3
-		// https://github.com/id-Software/Quake-III-Arena/blob/dbe4ddb10315479fc00086f08e25d968b4b43c49/code/qcommon/common.c#L364
 		void parse_command_line()
 		{
 			static auto parsed = false;
@@ -171,15 +169,15 @@ namespace command
 					const std::string current = game::Dvar_ValueToString(dvar, dvar->current);
 					const std::string reset = game::Dvar_ValueToString(dvar, dvar->reset);
 
-					console::info("\"%s\" is: \"%s\" default: \"%s\" checksum: %d type: %i\n",
+					printf("\"%s\" is: \"%s\" default: \"%s\" checksum: %d type: %i\n",
 						dvars::dvar_get_name(dvar).data(), current.data(), reset.data(), dvar->checksum, dvar->type);
 
 					const auto dvar_info = dvars::dvar_get_description(dvar);
 
 					if (!dvar_info.empty())
-						console::info("%s\n", dvar_info.data());
+						printf("%s\n", dvar_info.data());
 
-					console::info("   %s\n", dvars::dvar_get_domain(dvar->type, dvar->domain).data());
+					printf("   %s\n", dvars::dvar_get_domain(dvar->type, dvar->domain).data());
 				}
 				else
 				{
@@ -279,38 +277,69 @@ namespace command
 		return params_;
 	}
 
+	std::string get_description(const std::string& name)
+	{
+		const auto command = utils::string::to_lower(name);
+		auto offset = descriptions.find(command);
+
+		if (offset != descriptions.end())
+		{
+			return descriptions[command];
+		}
+
+		return "";
+	}
+
 	void add_raw(const char* name, void (*callback)())
 	{
 		game::Cmd_AddCommandInternal(name, callback, utils::memory::get_allocator()->allocate<game::cmd_function_s>());
 	}
 
-	void add(const char* name, const std::function<void(const params&)>& callback)
+	// Client commands
+	void add(const char* name, const std::function<void(const params&)>& callback, const char* description)
 	{
 		const auto command = utils::string::to_lower(name);
 
-		if (handlers.find(command) == handlers.end())
-			add_raw(name, main_handler);
+		if (handlers.find(command) == handlers.end()) add_raw(name, main_handler);
 
 		handlers[command] = callback;
+
+		if (description && *description) descriptions[command] = description;
 	}
 
-	void add(const char* name, const std::function<void()>& callback)
+	void add(const char* name, const std::function<void(const params&)>& callback)
+	{
+		add(name, callback, "");
+	}
+
+	void add(const char* name, const std::function<void()>& callback, const char* description)
 	{
 		add(name, [callback](const params&)
 		{
 			callback();
-		});
+		}, description);
 	}
 
-	void add_sv(const char* name, std::function<void(int, const params_sv&)> callback)
+	void add(const char* name, const std::function<void()>& callback)
 	{
-		// doing this so the sv command would show up in the console
+		add(name, callback, "");
+	}
+
+	// Server commands
+	void add_sv(const char* name, std::function<void(int, const params_sv&)> callback, const char* description)
+	{
 		add_raw(name, nullptr);
 
 		const auto command = utils::string::to_lower(name);
 
-		if (handlers_sv.find(command) == handlers_sv.end())
-			handlers_sv[command] = std::move(callback);
+		if (handlers_sv.find(command) == handlers_sv.end()) handlers_sv[command] = std::move(callback);
+
+		if (description && *description) descriptions[command] = description;
+	}
+
+	void add_sv(const char* name, std::function<void(int, const params_sv&)> callback)
+	{
+		add_sv(name, callback, "");
 	}
 
 	void execute(std::string command, const bool sync)
@@ -348,21 +377,6 @@ namespace command
 			{
 				*game::g_quitRequested = true;
 			});
-
-			add("quit2", []()
-				{
-					*game::g_quitRequested2 = true;
-				});
-
-			add("quit3", []()
-				{
-					*game::g_quitRequested3 = true;
-				});
-
-			add("quit4", []()
-				{
-					*game::g_quitRequested4 = true;
-				});
 
 			add("crash", []()
 			{

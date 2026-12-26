@@ -8,6 +8,7 @@
 #include "loader/component_loader.hpp"
 
 #include <version.hpp>
+#include "version.hpp"
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 
@@ -75,7 +76,7 @@ namespace branding
 				dvars::branding_dev = game::Dvar_RegisterBool("branding_dev", true, game::DvarFlags::DVAR_FLAG_SAVED, "Show Developer branding");
 			}, scheduler::pipeline::renderer);
 
-			sprintf_s(version_buffer, sizeof(version_buffer), "%s %s built by skkuull on %s at %s %s", BUILD_NAME, VERSION, __DATE__, __TIME__, TARGET_ARCHITECTURE);
+			sprintf_s(version_buffer, sizeof(version_buffer), "%s %s built by %s on %s at %s %s", BUILD_NAME, VERSION, GIT_USERNAME, __DATE__, __TIME__, TARGET_ARCHITECTURE);
 			scheduler::loop(draw_branding, scheduler::renderer);
 			scheduler::loop(draw_dev_branding, scheduler::renderer);
 

@@ -39,11 +39,15 @@ namespace game
 		void menu_error(const std::string& error);
 	}
 
+	bool CL_IsGameClientActive(const int localClientNum);
+
 	int Cmd_Argc();
 	const char* Cmd_Argv(int index);
 
 	int SV_Cmd_Argc();
 	const char* SV_Cmd_Argv(int index);
+
+	void SV_CmdsMP_RequestMapRestart(bool loadScripts, bool migrate);
 }
 
 #include "symbols.hpp"

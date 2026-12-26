@@ -40,11 +40,20 @@ namespace command
 		int nesting_;
 	};
 
+	// Low-level command addition (internal)
 	void add_raw(const char* name, void (*callback)());
+
+	// Client commands
+	void add(const char* name, const std::function<void(const params&)>& callback, const char* description);
 	void add(const char* name, const std::function<void(const params&)>& callback);
+	void add(const char* name, const std::function<void()>& callback, const char* description);
 	void add(const char* name, const std::function<void()>& callback);
 
+	// Server commands
+	void add_sv(const char* name, std::function<void(int, const params_sv&)> callback, const char* description);
 	void add_sv(const char* name, std::function<void(int, const params_sv&)> callback);
 
 	void execute(std::string command, bool sync = false);
+
+	std::string get_description(const std::string& name);
 }

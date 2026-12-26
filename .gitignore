@@ -1,4 +1,4 @@
 .vs
 .vscode
 build/
-deps/
+premake5.local.lua

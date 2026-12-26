@@ -41,6 +41,15 @@ namespace game
 		}
 	}
 
+	bool CL_IsGameClientActive(const int localClientNum)
+	{
+		if (game::clientUIActives[localClientNum].frontEndSceneState[0])
+		{
+			return false;
+		}
+		return game::clientUIActives[localClientNum].cgameInitialized;
+	}
+
 	int Cmd_Argc()
 	{
 		return cmd_args->argc[cmd_args->nesting];
@@ -60,4 +69,18 @@ namespace game
 	{
 		return sv_cmd_args->argv[sv_cmd_args->nesting][index];
 	}
+
+	void SV_CmdsMP_RequestMapRestart(bool loadScripts, bool migrate)
+	{
+		if (!Com_IsAnyLocalServerStarting())
+		{
+			SND_StopSounds(2);
+			SND_SetMusicState("\0");
+			*sv_map_restart = 1;
+			*sv_loadScripts = loadScripts;
+			*sv_migrate = migrate;
+			Cbuf_AddCall(0, SV_CmdsMP_CheckLoadGame);
+		}
+	}
+
 }

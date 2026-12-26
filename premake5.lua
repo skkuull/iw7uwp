@@ -317,13 +317,11 @@ project "client"
 
 	prebuildcommands {"pushd %{_MAIN_SCRIPT_DIR}", "tools\\premake5 generate-buildinfo", "popd"}
 
-	local COMPUTER_NAME = os.getenv('COMPUTERNAME')
-	local PC_USERNAME = os.getenv('USERNAME')
-	if COMPUTER_NAME == "HASHEMS-DESKTOP" and PC_USERNAME == "PC" then
-		debugdir "D:\\DUMPS\\Call of Duty® Infinite Warfare"
-		postbuildcommands {
-			"copy /y \"$(OutDir)$(TargetName)$(TargetExt)\" \"D:\\DUMPS\\Call of Duty® Infinite Warfare\\$(TargetName)$(TargetExt)\"",
-		}
+	-- Machine-specific settings (debug dir, copying the DLL into your game folder)
+	-- go in premake5.local.lua next to this file. It is gitignored.
+	local local_config = path.join(_MAIN_SCRIPT_DIR, "premake5.local.lua")
+	if os.isfile(local_config) then
+		dofile(local_config)
 	end
 
 	if _OPTIONS["copy-to"] then
