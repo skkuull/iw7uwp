@@ -234,6 +234,21 @@ newaction {
 
 dependencies.load()
 
+-- Machine-specific settings go in premake5.local.lua next to this file. It is gitignored.
+-- Set iw7uwp_game_dir there to your game folder: the build then copies d3d11.dll and
+-- iw7uwp.exe into it and debugs from it.
+local local_config = path.join(_MAIN_SCRIPT_DIR, "premake5.local.lua")
+if os.isfile(local_config) then
+	dofile(local_config)
+end
+
+function copy_to_game_dir()
+	if iw7uwp_game_dir then
+		debugdir(iw7uwp_game_dir)
+		postbuildcommands {"copy /y \"$(TargetPath)\" \"" .. iw7uwp_game_dir .. "\\$(TargetFileName)\""}
+	end
+end
+
 workspace "iw7uwp"
 	startproject "client"
 	location "./build"
@@ -317,16 +332,32 @@ project "client"
 
 	prebuildcommands {"pushd %{_MAIN_SCRIPT_DIR}", "tools\\premake5 generate-buildinfo", "popd"}
 
-	-- Machine-specific settings (debug dir, copying the DLL into your game folder)
-	-- go in premake5.local.lua next to this file. It is gitignored.
-	local local_config = path.join(_MAIN_SCRIPT_DIR, "premake5.local.lua")
-	if os.isfile(local_config) then
-		dofile(local_config)
-	end
+	copy_to_game_dir()
 
 	if _OPTIONS["copy-to"] then
 		postbuildcommands {"copy /y \"$(TargetPath)\" \"" .. _OPTIONS["copy-to"] .. "\""}
 	end
+
+	dependencies.imports()
+
+project "launcher"
+	kind "WindowedApp"
+	language "C++"
+
+	targetname "iw7uwp"
+
+	files {"./src/launcher/**.rc", "./src/launcher/**.hpp", "./src/launcher/**.cpp"}
+
+	includedirs {"./src/launcher", "./src/common", "%{prj.location}/src"}
+
+	resincludedirs {"$(ProjectDir)src"}
+
+	links {"common", "windowsapp"}
+
+	-- C++/WinRT headers need it
+	buildoptions {"/bigobj"}
+
+	copy_to_game_dir()
 
 	dependencies.imports()
 

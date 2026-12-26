@@ -13,6 +13,7 @@
 #include <utils/hook.hpp>
 #include <utils/string.hpp>
 #include <utils/memory.hpp>
+#include <utils/properties.hpp>
 
 namespace command
 {
@@ -63,6 +64,168 @@ namespace command
 			game::SV_Cmd_EndTokenizedString();
 
 			client_command_sp_hook.invoke<void>(client_num, s);
+		}
+
+		// Windows can't pass arguments to the game when iw7uwp.exe starts it, so the launcher leaves
+		// them in this file in LocalState (see src/launcher/main.cpp). Read it once, then delete it
+		// so the arguments don't apply to later launches from the Start menu.
+		std::string read_launcher_arguments()
+		{
+			std::filesystem::path file{};
+			try
+			{
+				file = utils::properties::get_package_local_state_path(L"" PACKAGE_NAME) / "iw7uwp_launch_args.txt";
+			}
+			catch (const std::exception&)
+			{
+				return {};
+			}
+
+			std::string arguments{};
+			{
+				std::ifstream stream(file, std::ios::binary);
+				if (!stream)
+				{
+					return {};
+				}
+
+				arguments.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+			}
+
+			std::error_code ec{};
+			std::filesystem::remove(file, ec);
+
+			return arguments;
+		}
+
+		// "+set a 1 +map mp_x" -> {"set a 1", "map mp_x"}. Like the game's command line, only text after
+		// a '+' (outside quotes) counts.
+		std::vector<std::string> split_commands(const std::string& arguments)
+		{
+			std::vector<std::string> commands{};
+			std::string current{};
+			auto started = false;
+			auto in_quotes = false;
+
+			const auto finish = [&]
+			{
+				const auto start = current.find_first_not_of(" \t");
+				if (started && start != std::string::npos)
+				{
+					commands.push_back(current.substr(start, current.find_last_not_of(" \t") - start + 1));
+				}
+
+				current.clear();
+			};
+
+			for (const auto c : arguments)
+			{
+				if (c == '"')
+				{
+					in_quotes = !in_quotes;
+				}
+
+				if ((c == '+' && !in_quotes) || c == '\n' || c == '\r')
+				{
+					finish();
+					started = true;
+					continue;
+				}
+
+				current.push_back(c);
+			}
+
+			finish();
+			return commands;
+		}
+
+		std::vector<std::string> split_words(const std::string& command)
+		{
+			std::vector<std::string> words{};
+			std::string current{};
+			auto in_quotes = false;
+
+			for (const auto c : command)
+			{
+				if (c == '"')
+				{
+					in_quotes = !in_quotes;
+					continue;
+				}
+
+				if ((c == ' ' || c == '\t') && !in_quotes)
+				{
+					if (!current.empty())
+					{
+						words.push_back(std::move(current));
+						current.clear();
+					}
+
+					continue;
+				}
+
+				current.push_back(c);
+			}
+
+			if (!current.empty())
+			{
+				words.push_back(std::move(current));
+			}
+
+			return words;
+		}
+
+		// The game never parses a command line in the UWP build (the hook in parse_commandline never
+		// runs), so apply the launcher's arguments ourselves.
+		void apply_launcher_arguments()
+		{
+			const auto arguments = read_launcher_arguments();
+			const auto commands = split_commands(arguments);
+			if (commands.empty())
+			{
+				return;
+			}
+
+			console::info("Launcher arguments: %s\n", arguments.data());
+
+			for (const auto& command : commands)
+			{
+				const auto words = split_words(command);
+				if (words.size() < 3)
+				{
+					continue;
+				}
+
+				const auto verb = utils::string::to_lower(words[0]);
+				if (verb != "set" && verb != "seta")
+				{
+					continue;
+				}
+
+				// Dvars the game reads while it starts up need the value as soon as they exist
+				const auto& name = words[1];
+
+				std::string value = words[2];
+				for (size_t i = 3; i < words.size(); ++i)
+				{
+					value += " " + words[i];
+				}
+
+				dvars::callback::on_register(name, [name, value]
+				{
+					game::Dvar_SetCommand(name.data(), value.data());
+				});
+			}
+
+			// Then run every command once the game is up. That overrides what the config files set
+			// during startup, and runs the other commands (map, connect, ...).
+			scheduler::once([commands]
+			{
+				for (const auto& command : commands)
+				{
+					execute(command);
+				}
+			}, scheduler::pipeline::main);
 		}
 
 		void parse_command_line()
@@ -368,6 +531,8 @@ namespace command
 			parse_commandline_hook.create(0x140C03CF0_g, parse_commandline); // SL_Init
 
 			add_commands();
+
+			apply_launcher_arguments();
 		}
 
 	private:

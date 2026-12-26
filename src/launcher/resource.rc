@@ -1,0 +1,5 @@
+#include "windows.h"
+#include "resource.hpp"
+
+// The first icon in the file is the one Explorer shows for iw7uwp.exe
+ID_ICON ICON "../client/resources/icon.ico"
