@@ -57,6 +57,25 @@ namespace network
 
 	namespace
 	{
+		// The UWP build labels every packet read from query_socket as NA_BROADCAST, so the sender never
+		// compares equal to the address it was sent to (NA_IP) and replies like infoResponse get ignored.
+		// iw7-mod's receive hook labels them NA_IP, so do the same.
+		utils::hook::detour sys_get_packet_hook;
+		int sys_get_packet_stub(game::netadr_s* from, game::msg_t* msg)
+		{
+			const auto result = sys_get_packet_hook.invoke<int>(from, msg);
+			if (result > 0 && from->type == game::NA_BROADCAST)
+			{
+				from->type = game::NA_IP;
+
+				// The same code sets this to 1 (the Demonware path sets 0), and CL_DispatchConnectionlessPacket
+				// ignores any packet where it isn't 0, so challengeResponse and the rest never got handled
+				from->addrHandleIndex = 0;
+			}
+
+			return result;
+		}
+
 		bool cl_dispatch_connectionless_packet_stub(int client_num, game::netadr_s* from, game::msg_t* msg, int time)
 		{
 			if (handle_command(from, game::Cmd_Argv(0), msg))
@@ -303,10 +322,13 @@ namespace network
 			scheduler::loop(game::fragment_handler::clean, scheduler::async, 5s);
 
 			// redirect dw packet sends to our stub
-			//utils::hook::jump(0x140E25540_g, dw_send_to_stub);
+			// Without this the game's own packets (getchallenge, connect, ...) go to Demonware, which is offline
+			utils::hook::jump(0x140E25540_g, dw_send_to_stub);
 
 			// redirect dw packet receives to our stub
 			utils::hook::jump(0x140E24F70_g, dw_recv_from_stub);
+
+			sys_get_packet_hook.create(0x140DE7D60_g, sys_get_packet_stub);
 
 			// intercept command handling
 			utils::hook::call(0x140375A07_g, cl_dispatch_connectionless_packet_stub);
@@ -321,7 +343,7 @@ namespace network
 			// don't establish secure conenction
 			utils::hook::set<uint8_t>(0x1409F81ED_g, 0xEB);
 			utils::hook::set<uint8_t>(0x1409F868D_g, 0xEB);
-			utils::hook::set<uint8_t>(0x1409F82B9_g, 0xEB);
+			utils::hook::set<uint8_t>(0x1409F9F59_g, 0xEB); // iw7-mod's 0x1409DDC79 (was 0x1409F82B9, a different function)
 			utils::hook::set<uint8_t>(0x1409C8009_g, 0xEB);
 			utils::hook::set<uint8_t>(0x140C56501_g, 0xEB);
 			utils::hook::set<uint8_t>(0x140C53841_g, 0xEB);

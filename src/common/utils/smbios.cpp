@@ -4,6 +4,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #include <intrin.h>
+#include <algorithm>
 
 namespace utils::smbios
 {
@@ -64,10 +65,18 @@ namespace utils::smbios
 	std::string get_uuid()
 	{
 		auto smbios_data = get_smbios_data();
+
+		// Empty when the firmware table can't be read, as in the UWP app container
+		if (smbios_data.size() < sizeof(RawSMBIOSData))
+		{
+			return {};
+		}
+
 		auto* raw_data = reinterpret_cast<RawSMBIOSData*>(smbios_data.data());
+		const auto length = static_cast<DWORD>(std::min<size_t>(raw_data->Length, smbios_data.size() - sizeof(RawSMBIOSData)));
 
 		auto* data = raw_data->SMBIOSTableData;
-		for (DWORD i = 0; i + sizeof(dmi_header) < raw_data->Length;)
+		for (DWORD i = 0; i + sizeof(dmi_header) < length;)
 		{
 			auto* header = reinterpret_cast<dmi_header*>(data + i);
 			if (header->length < 4)
@@ -81,7 +90,7 @@ namespace utils::smbios
 			}
 
 			i += header->length;
-			while ((i + 1) < raw_data->Length && *reinterpret_cast<uint16_t*>(data + i) != 0)
+			while ((i + 1) < length && *reinterpret_cast<uint16_t*>(data + i) != 0)
 			{
 				++i;
 			}

@@ -2,6 +2,7 @@
 
 #include "game/game.hpp"
 
+#include "auth.hpp"
 #include "party.hpp"
 #include "command.hpp"
 #include "console.hpp"
@@ -110,7 +111,7 @@ namespace party
 			command::execute("uploadstats", true);
 		}
 
-		void connect_to_party(const game::netadr_s& target, const std::string& mapname, const std::string& gametype, int sv_maxclients, const bool private_match)
+		void connect_to_party(const game::netadr_s& target, const std::string& mapname, const std::string& gametype, int sv_maxclients, const bool private_match, const int sync_retries = 0)
 		{
 			const auto mode = game::Com_GameMode_GetActiveGameMode();
 			if (mode != game::GAME_MODE_MP && mode != game::GAME_MODE_CP)
@@ -118,11 +119,12 @@ namespace party
 				return;
 			}
 
-			if (game::Live_SyncOnlineDataFlags(0) != 0)
+			// Without Demonware the online data never finishes syncing, so only wait a few seconds
+			if (game::Live_SyncOnlineDataFlags(0) != 0 && sync_retries < 5)
 			{
 				scheduler::once([=]()
 				{
-					connect_to_party(target, mapname, gametype, sv_maxclients, private_match);
+					connect_to_party(target, mapname, gametype, sv_maxclients, private_match, sync_retries + 1);
 				}, scheduler::pipeline::main, 1s);
 				return;
 			}
@@ -468,6 +470,133 @@ namespace party
 			{
 				printf("XUID: %s\n", game::Live_GetPlayerXUID(0));
 			}, "Get player\'s xuid (test)");
+
+			command::add("connect", [](const command::params& argument)
+			{
+				if (argument.size() != 2)
+				{
+					return;
+				}
+
+				if (game::CL_IsGameClientActive(0))
+				{
+					console::info("Cannot use \"connect\" command while ingame.\n");
+					return;
+				}
+
+				game::netadr_s target{};
+				if (game::NET_StringToAdr(argument[1], &target))
+				{
+					connect(target);
+				}
+			});
+
+			// The handshake below is iw7-mod's (party.cpp), so UWP and iw7-mod players can join each
+			// other. Map and mod downloads aren't ported: a server running either is refused below.
+			network::on("getInfo", [](const game::netadr_s& target, const std::string_view& data)
+			{
+				utils::info_string info{};
+				info.set("challenge", std::string{data});
+				info.set("gamename", "IW7");
+				info.set("hostname", get_dvar_string("sv_hostname"));
+				info.set("gametype", get_dvar_string("g_gametype"));
+				info.set("sv_motd", get_dvar_string("sv_motd"));
+				info.set("xuid", utils::string::va("%llX", auth::get_guid()));
+				info.set("mapname", get_dvar_string("mapname"));
+				info.set("isPrivate", get_dvar_string("g_password").empty() ? "0" : "1");
+				info.set("clients", utils::string::va("%i", get_client_count()));
+				info.set("bots", utils::string::va("%i", get_bot_count()));
+				info.set("sv_maxclients", utils::string::va("%i", *game::svs_numclients));
+				info.set("protocol", utils::string::va("%i", PROTOCOL));
+				info.set("playmode", utils::string::va("%i", game::Com_GameMode_GetActiveGameMode()));
+				info.set("sv_running", utils::string::va("%i", get_dvar_bool("sv_running") && !game::Com_FrontEndScene_IsActive()));
+				info.set("dedicated", utils::string::va("%i", get_dvar_bool("dedicated")));
+				info.set("privatematch", utils::string::va("%i", get_dvar_bool("xblive_privatematch")));
+				info.set("fs_game", get_dvar_string("fs_game"));
+
+				network::send(target, "infoResponse", info.build(), '\n');
+			});
+
+			network::on("infoResponse", [](const game::netadr_s& target, const std::string_view& data)
+			{
+				const utils::info_string info{data};
+
+				if (!server_connection_state.hostDefined || server_connection_state.host != target)
+				{
+					return;
+				}
+
+				if (std::atoi(info.get("protocol").data()) != PROTOCOL)
+				{
+					info_response_error("Connection failed: Invalid protocol.");
+					return;
+				}
+
+				if (info.get("challenge") != server_connection_state.challenge)
+				{
+					info_response_error("Connection failed: Invalid challenge.");
+					return;
+				}
+
+				if (info.get("gamename") != "IW7"s)
+				{
+					info_response_error("Connection failed: Invalid gamename.");
+					return;
+				}
+
+				const auto playmode = info.get("playmode");
+				if (game::GameModeType(std::atoi(playmode.data())) != game::Com_GameMode_GetActiveGameMode())
+				{
+					info_response_error("Connection failed: Invalid playmode.");
+					return;
+				}
+
+				if (!std::atoi(info.get("sv_running").data()))
+				{
+					info_response_error("Connection failed: Server not running.");
+					return;
+				}
+
+				const auto mapname = info.get("mapname");
+				if (mapname.empty())
+				{
+					info_response_error("Connection failed: Invalid map.");
+					return;
+				}
+
+				const auto gametype = info.get("gametype");
+				if (gametype.empty())
+				{
+					info_response_error("Connection failed: Invalid gametype.");
+					return;
+				}
+
+				const auto sv_maxclients = std::atoi(info.get("sv_maxclients").data());
+				if (!sv_maxclients)
+				{
+					info_response_error("Connection failed: Invalid sv_maxclients.");
+					return;
+				}
+
+				if (!info.get("fs_game").empty())
+				{
+					info_response_error("Connection failed: The server runs a mod, which IW7UWP can't download yet.");
+					return;
+				}
+
+				if (!game::SV_MapExists(mapname.data()))
+				{
+					info_response_error(utils::string::va("Connection failed: You don't have the map %s.", mapname.data()));
+					return;
+				}
+
+				server_connection_state.motd = info.get("sv_motd");
+				server_connection_state.max_clients = sv_maxclients;
+				server_connection_state.hostname = info.get("hostname");
+
+				const auto privatematch = std::atoi(info.get("privatematch").data()) != 0;
+				connect_to_party(target, mapname, gametype, sv_maxclients, privatematch);
+			});
 
 			command::add("map", [](const command::params& args)
 			{

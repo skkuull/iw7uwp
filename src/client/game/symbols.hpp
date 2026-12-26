@@ -47,6 +47,7 @@ namespace game
 	WEAK symbol<void()> SV_Cmd_EndTokenizedString{ 0x140B9B3B0_g };
 	WEAK symbol<void(const char* string)> SV_Cmd_TokenizeString{ 0x140B9B3F0_g };
 	WEAK symbol<void(int clientNum, svscmd_type type, const char* text)> SV_GameSendServerCommand{ 0x140C54BF0_g };
+	WEAK symbol<void(netadr_s* from)> SV_ClientMP_DirectConnect{ 0x140C4F110_g };
 
 	// NET_*
 	WEAK symbol<void(netadr_s*, sockaddr*)> NetadrToSockadr{ 0x140CE9C20_g };
